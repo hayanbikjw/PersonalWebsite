@@ -9,7 +9,7 @@ site:
   title: "Hayanbi"                       # 브라우저 탭 / 헤더 로고
   description: "하얀비 홈페이지"
   url: "https://hayanbi.net"               # 배포 주소 (Program.cs 의 WebsiteKeys.SiteUrl 도 같이 변경)
-  footer: "Made with BlazorStatic · Built by Claude"   # 푸터 저작권 줄 아래에 표시. 줄을 더 나누려면 footer: | 뒤에 여러 줄로 작성
+  footer: "Made with [BlazorStatic](https://blazorstatic.net/) · Built by [Claude](https://claude.ai/)"   # 푸터 저작권 줄 아래에 표시. 링크는 [글자](주소). 줄을 더 나누려면 footer: | 뒤에 여러 줄로 작성
 
 profile:
   name: "하얀비"

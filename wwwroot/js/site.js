@@ -18,11 +18,70 @@
         revealTargets.forEach((el) => el.classList.add("is-visible"));
     }
 
-    /* ---------- Sky: 저녁 하늘의 별과 하얀 비 ---------- */
+    /* ---------- Sky: 밝을 때는 벚꽃비, 어두울 때는 별과 하얀 비 ---------- */
     const canvas = document.querySelector(".sky");
     const ctx = canvas?.getContext("2d");
     if (ctx) {
-        let w = 0, h = 0, stars = [], rain = [];
+        let w = 0, h = 0, stars = [], rain = [], petals = [];
+
+        // 꽃잎 한 장을 미리 그려 두고 프레임마다 복사해서 씀
+        // bend: 좌우 비대칭, width: 폭, notch: 끝이 파인 깊이
+        const makePetal = ({ width, bend, notch }, [base, tip], blur) => {
+            const sprite = document.createElement("canvas");
+            sprite.width = sprite.height = 96;
+            const c = sprite.getContext("2d");
+            if (blur) c.filter = `blur(${blur}px)`;
+            c.translate(48, 48);
+            const fill = c.createLinearGradient(0, 36, 0, -36);
+            fill.addColorStop(0, base);
+            fill.addColorStop(1, tip);
+            c.fillStyle = fill;
+            c.beginPath();
+            c.moveTo(0, 36);
+            c.bezierCurveTo(-width, 18, -width + bend, -30, -10 + bend, -36);
+            c.quadraticCurveTo(-3 + bend, -34, bend, -36 + notch);
+            c.quadraticCurveTo(3 + bend, -34, 10 + bend, -36);
+            c.bezierCurveTo(width + bend, -30, width, 18, 0, 36);
+            c.fill();
+            // 가운데 결
+            c.strokeStyle = "rgba(255, 255, 255, .55)";
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(0, 30);
+            c.quadraticCurveTo(bend * 0.3, 6, bend * 0.8, -16);
+            c.stroke();
+            return sprite;
+        };
+        const shapes = [
+            { width: 34, bend: 0, notch: 10 },
+            { width: 28, bend: 6, notch: 8 },
+            { width: 38, bend: -5, notch: 7 },
+            { width: 24, bend: -3, notch: 3 },
+        ];
+        // 흰빛이 도는 sakura 색 [꽃잎 밑동, 끝]
+        const tones = [["#ffcbd6", "#fff1f4"], ["#ffd8e0", "#fff8f9"], ["#ffe2e8", "#fffcfd"]];
+        const makeSprites = (blur) => shapes.flatMap((shape) => tones.map((tone) => makePetal(shape, tone, blur)));
+        const crisp = makeSprites(0), soft = makeSprites(3);
+
+        const makeFlake = () => {
+            const near = Math.random() < 0.05; // 눈앞을 스치는 크고 흐린 꽃잎
+            const depth = near ? 1 : Math.random() ** 1.7; // 대부분은 멀리 있는 작은 꽃잎
+            const sprites = near ? soft : crisp;
+            return {
+                sprite: sprites[Math.floor(Math.random() * sprites.length)],
+                depth,
+                x: Math.random() * w,
+                y: Math.random() * h,
+                size: near ? 26 + Math.random() * 12 : 8 + depth * 12,
+                speed: 0.028 + depth * 0.05 + Math.random() * 0.012,
+                alpha: near ? 0.8 : 0.75 + depth * 0.25,
+                angle: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * 0.0022,
+                flip: Math.random() * Math.PI * 2,
+                flipSpeed: 0.0012 + Math.random() * 0.0026,
+                phase: Math.random() * Math.PI * 2,
+            };
+        };
 
         const makeDrop = (anywhere) => ({
             x: Math.random() * (w + h * 0.3),
@@ -47,10 +106,36 @@
                 phase: Math.random() * Math.PI * 2,
             }));
             rain = Array.from({ length: Math.round(w / 34) }, () => makeDrop(true));
+            // 먼 것부터 그려 가까운 꽃잎이 위에 오게 함
+            petals = Array.from({ length: Math.min(Math.round(w * h / 4500), 360) }, makeFlake)
+                .sort((a, b) => a.depth - b.depth);
         };
 
-        const draw = (t, dt) => {
-            ctx.clearRect(0, 0, w, h);
+        const drawPetals = (t, dt) => {
+            // 모든 꽃잎이 함께 타는 바람: 잔잔하다가 이따금 세게 붐
+            const wind = -0.022 - 0.03 * Math.max(0, Math.sin(t * 0.00037) + Math.sin(t * 0.00091) * 0.5);
+            for (const p of petals) {
+                const swing = Math.sin(t * 0.0013 + p.phase);
+                p.x += (wind * (0.5 + p.depth) + swing * 0.028) * dt;
+                p.y += p.speed * (1 - Math.abs(swing) * 0.35) * dt;
+                p.angle += p.spin * dt;
+                p.flip += p.flipSpeed * dt;
+                // 바닥을 지나면 같은 꽃잎을 위에서 다시 떨어뜨림
+                if (p.y - p.size > h) { p.y = -p.size - Math.random() * h * 0.15; p.x = Math.random() * w; }
+                if (p.x < -p.size) p.x += w + p.size * 2;
+                else if (p.x > w + p.size) p.x -= w + p.size * 2;
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.angle + swing * 0.5);
+                // 폭이 줄었다 늘며 뒤집히는 모습
+                ctx.scale(0.3 + 0.7 * Math.abs(Math.cos(p.flip)), 1);
+                ctx.drawImage(p.sprite, -p.size / 2, -p.size / 2, p.size, p.size);
+                ctx.restore();
+            }
+        };
+
+        const drawStars = (t, dt) => {
             ctx.fillStyle = "#fff";
             for (const s of stars) {
                 ctx.globalAlpha = reduceMotion ? 0.8 : 0.5 + 0.5 * Math.sin(t * 0.001 * s.speed + s.phase);
@@ -77,8 +162,17 @@
             ctx.globalAlpha = 1;
         };
 
+        const draw = (t, dt) => {
+            ctx.clearRect(0, 0, w, h);
+            if (root.dataset.theme === "dark") drawStars(t, dt);
+            else drawPetals(t, dt);
+        };
+
         resize();
         window.addEventListener("resize", () => { resize(); if (reduceMotion) draw(0, 0); });
+        // 테마가 바뀌면 바로 다시 그려, 전환 원 안에 이전 배경이 비치지 않게 함
+        new MutationObserver(() => draw(performance.now(), 0))
+            .observe(root, { attributeFilter: ["data-theme"] });
         if (reduceMotion) {
             draw(0, 0);
         } else {

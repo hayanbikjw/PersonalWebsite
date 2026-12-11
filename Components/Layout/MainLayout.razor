@@ -63,13 +63,17 @@
         <p>© @DateTime.Now.Year @data.Profile.Name. All rights reserved.</p>
         @foreach (var line in data.Site.Footer.Split("\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            <p>@line</p>
+            @FooterLine(line)
         }
     </div>
     <button type="button" class="page-top">TOP</button>
 </footer>
 
 @code {
+    // 푸터 한 줄을 마크다운으로 변환 (<p> 로 감싸짐). 링크는 새 탭에서 열림
+    static MarkupString FooterLine(string line) => new(
+        Markdig.Markdown.ToHtml(line).Replace("<a href=", "<a target=\"_blank\" rel=\"noopener noreferrer\" href="));
+
     public static string Initials(string name)
     {
         var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
